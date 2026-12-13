@@ -1,17 +1,53 @@
 # ApplyAI
 
+[![ci](https://github.com/razwanabdullah/applyai/actions/workflows/ci.yml/badge.svg)](https://github.com/razwanabdullah/applyai/actions/workflows/ci.yml)
+![React 18](https://img.shields.io/badge/React-18-61dafb)
+![Vitest](https://img.shields.io/badge/tested%20with-Vitest-6e9f18)
+
 An AI-powered job application assistant built with React and the Claude API. Upload your resume, paste a job posting, and ApplyAI scores the match, highlights your strengths and gaps, writes a tailored cover letter, and tracks every application in one place.
+
+![Job match result](docs/match.png)
+<sub>Match result for a sample posting.</sub>
 
 ## Features
 
-- **Profile:** upload a resume (text) and get a structured profile: skills, experience, education and a short summary.
+- **Profile:** upload a resume (.txt or .md) and get a structured profile: skills, experience, education and a short summary.
 - **Find & Match:** paste any job posting (LinkedIn, Bdjobs, Indeed, Greenhouse, Lever) and get a 0–100 match score, top strengths, gaps to address and an honest verdict.
 - **Apply:** generate a concise, tailored cover letter for that specific role.
-- **Tracker:** save applications and move them through Pending → Applied → Interview → Offer / Rejected.
+- **Tracker:** save applications and move them through Pending → Applied → Interview → Offer / Rejected. Saved in your browser, so they survive a reload.
 
 ## Tech stack
 
-React 18 · Vite 5 · Anthropic Claude API (Messages API, called from the browser)
+React 18 · Vite 5 · Anthropic Claude API (Messages API, called from the browser) · Vitest + Testing Library
+
+## How it works
+
+```
+src/
+  App.jsx          UI: four tabs (Profile, Find & Match, Apply, Tracker)
+  lib/claude.js    Messages API request, error handling, tolerant JSON parsing
+  lib/match.js     Normalises model output (score 0-100, max 3 strengths/gaps, defaults)
+  lib/tracker.js   Pure tracker logic + localStorage persistence
+```
+
+Model output is never trusted as-is. Replies can arrive wrapped in code fences, with text around
+the JSON, with the score as a string or out of range, or with fields missing. `parseModelJSON` and
+`normalizeMatch` turn all of these into one stable shape, so the UI never breaks on a bad reply.
+Saved applications are validated when they load, so a corrupt or edited browser store is ignored
+instead of crashing the app.
+
+## Tests
+
+```
+npm test
+```
+
+34 tests run on every push with GitHub Actions, followed by a production build:
+- **Unit:** the API request, error messages, JSON parsing edge cases, score clamping and
+  normalisation, tracker state and storage (including corrupt and unavailable storage).
+- **UI flow (jsdom):** paste a job, get a match, save it, reload and find it still in the tracker,
+  then remove it. Also checks the error message when the API call fails. Claude is mocked, so no
+  API key is needed.
 
 ## Run it locally
 
@@ -36,7 +72,6 @@ React 18 · Vite 5 · Anthropic Claude API (Messages API, called from the browse
 ## Roadmap
 
 - PDF and Word resume parsing
-- Saved applications that persist between sessions
 - Interview question prep for each saved role
 
 ## Author

@@ -1,13 +1,16 @@
-import { useState, useRef, useCallback } from "react";
+import { useState, useRef, useEffect } from "react";
+import { callClaude, callClaudeJSON } from "./lib/claude.js";
+import { normalizeMatch, normalizeProfile, scoreColor, EMPTY_PROFILE } from "./lib/match.js";
+import { createApplication, updateStatus as setStatus, removeApplication, computeStats, loadApplications, saveApplications } from "./lib/tracker.js";
 
 const TABS = ["Profile", "Find & Match", "Apply", "Tracker"];
 
 const STATUS_COLORS = {
+  "Pending": "#8b5cf6",
   "Applied": "#3b82f6",
   "Interview": "#f59e0b",
   "Offer": "#10b981",
   "Rejected": "#ef4444",
-  "Pending": "#8b5cf6",
 };
 
 // ─── Anthropic API helper ────────────────────────────────────────────────────
@@ -25,36 +28,8 @@ function getApiKey() {
   return key;
 }
 
-async function callClaude(systemPrompt, userMessage, onChunk) {
-  const apiKey = getApiKey();
-  if (!apiKey) throw new Error("No Anthropic API key set. See README.");
-  const response = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-api-key": apiKey,
-      "anthropic-version": "2023-06-01",
-      "anthropic-dangerous-direct-browser-access": "true",
-    },
-    body: JSON.stringify({
-      model: "claude-sonnet-5-5",
-      max_tokens: 1000,
-      system: systemPrompt,
-      messages: [{ role: "user", content: userMessage }],
-    }),
-  });
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error?.message || `API error ${response.status}`);
-  const text = data.content?.map(b => b.text || "").join("") || "";
-  if (onChunk) onChunk(text);
-  return text;
-}
-
-async function callClaudeJSON(systemPrompt, userMessage) {
-  const text = await callClaude(systemPrompt + "\n\nRespond ONLY with valid JSON. No markdown, no backticks, no extra text.", userMessage);
-  try { return JSON.parse(text.replace(/```json|```/g, "").trim()); }
-  catch { return null; }
-}
+const askClaude = (system, user) => callClaude(getApiKey(), system, user);
+const askClaudeJSON = (system, user) => callClaudeJSON(getApiKey(), system, user);
 
 // ─── Components ───────────────────────────────────────────────────────────────
 function Spinner() {
@@ -71,8 +46,8 @@ function Tag({ children, color = "#3b82f6" }) {
   );
 }
 
-function ScoreBadge({ score }) {
-  const color = score >= 75 ? "#10b981" : score >= 50 ? "#f59e0b" : "#ef4444";
+export function ScoreBadge({ score }) {
+  const color = scoreColor(score);
   return (
     <div style={{ position: "relative", width: 64, height: 64 }}>
       <svg width="64" height="64" viewBox="0 0 64 64">
@@ -100,11 +75,9 @@ export default function JobApp() {
   const [loadingMatch, setLoadingMatch] = useState(false);
   const [coverLetter, setCoverLetter] = useState("");
   const [loadingCover, setLoadingCover] = useState(false);
-  const [applications, setApplications] = useState([
-    { id: 1, company: "Stripe", role: "Senior Engineer", date: "2026-05-28", score: 88, status: "Interview" },
-    { id: 2, company: "Linear", role: "Product Designer", date: "2026-06-01", score: 74, status: "Applied" },
-    { id: 3, company: "Vercel", role: "DX Engineer", date: "2026-06-05", score: 91, status: "Pending" },
-  ]);
+  // Saved in this browser, so the tracker survives a reload.
+  const [applications, setApplications] = useState(() => loadApplications());
+  useEffect(() => saveApplications(applications), [applications]);
   const fileRef = useRef();
 
   // ── Resume parse ──
@@ -120,14 +93,13 @@ export default function JobApp() {
         r.readAsText(file);
       });
       setResumeText(text);
-      const parsed = await callClaudeJSON(
+      const parsed = normalizeProfile(await askClaudeJSON(
         "You are a resume parser. Extract structured information from the resume text.",
         `Parse this resume and return JSON with keys: name, title, email, skills (array), experience (array of {company, role, years}), education (array of {institution, degree}), summary (2 sentences max).\n\nRESUME:\n${text.slice(0, 4000)}`
-      );
-      if (parsed) setProfile(parsed);
-      else setProfile({ name: "Your Profile", title: "Professional", skills: [], experience: [], education: [], summary: "Resume uploaded successfully." });
+      ));
+      setProfile(parsed || { ...EMPTY_PROFILE, summary: "Resume uploaded successfully." });
     } catch {
-      setProfile({ name: "Your Profile", title: "Professional", skills: [], experience: [], education: [], summary: "Could not parse resume — try pasting text below." });
+      setProfile({ ...EMPTY_PROFILE, summary: "Could not parse resume — try pasting text below." });
     }
     setLoadingProfile(false);
   };
@@ -141,7 +113,7 @@ export default function JobApp() {
     const profileStr = profile ? JSON.stringify(profile) : resumeText.slice(0, 2000);
     let result = null;
     try {
-    result = await callClaudeJSON(
+    result = normalizeMatch(await askClaudeJSON(
       "You are a job match analyst. Be precise and data-driven.",
       `Given this candidate profile and job posting, return JSON with:
 - score (0-100 integer)
@@ -153,7 +125,7 @@ export default function JobApp() {
 
 CANDIDATE: ${profileStr}
 JOB POSTING: ${jobInput.slice(0, 3000)}`
-    );
+    ));
     } catch (err) { console.error(err); }
     setMatchResult(result || { score: 0, strengths: [], gaps: [], verdict: "Could not analyze. Check your API key and try again.", jobTitle: "Role", company: "Company" });
     setLoadingMatch(false);
@@ -167,7 +139,7 @@ JOB POSTING: ${jobInput.slice(0, 3000)}`
     const profileStr = profile ? JSON.stringify(profile) : resumeText.slice(0, 2000);
     let letter = "";
     try {
-    letter = await callClaude(
+    letter = await askClaude(
       "You are an expert career coach who writes compelling, specific, non-generic cover letters. Write in first person. Be concise (3 paragraphs). Reference specific details from both the resume and job posting.",
       `Write a tailored cover letter for:\nCANDIDATE: ${profileStr}\nJOB: ${jobInput.slice(0, 2000)}`
     );
@@ -179,29 +151,18 @@ JOB POSTING: ${jobInput.slice(0, 3000)}`
   // ── Save application ──
   const handleSaveApplication = () => {
     if (!matchResult) return;
-    const newApp = {
-      id: Date.now(),
-      company: matchResult.company || "Unknown",
-      role: matchResult.jobTitle || "Role",
-      date: new Date().toISOString().slice(0, 10),
-      score: matchResult.score || 0,
-      status: "Pending",
-    };
-    setApplications(prev => [newApp, ...prev]);
+    setApplications(prev => [createApplication(matchResult), ...prev]);
     setTab(3);
   };
 
   const updateStatus = (id, status) => {
-    setApplications(prev => prev.map(a => a.id === id ? { ...a, status } : a));
+    setApplications(prev => setStatus(prev, id, status));
   };
 
+  const deleteApplication = (id) => setApplications(prev => removeApplication(prev, id));
+
   // ── Stats ──
-  const stats = {
-    total: applications.length,
-    interviews: applications.filter(a => a.status === "Interview").length,
-    offers: applications.filter(a => a.status === "Offer").length,
-    avgScore: applications.length ? Math.round(applications.reduce((s, a) => s + a.score, 0) / applications.length) : 0,
-  };
+  const stats = computeStats(applications);
 
   return (
     <div style={{ minHeight: "100vh", background: "#09090f", color: "#e8e8f0", fontFamily: "'DM Sans', 'Segoe UI', sans-serif" }}>
@@ -262,14 +223,14 @@ JOB POSTING: ${jobInput.slice(0, 3000)}`
               <div className="card" style={{ textAlign: "center", padding: 48 }}>
                 <div style={{ fontSize: 48, marginBottom: 16 }}>📄</div>
                 <div style={{ fontWeight: 600, fontSize: 18, marginBottom: 8 }}>Drop your resume</div>
-                <div style={{ color: "#666", fontSize: 13, marginBottom: 24 }}>Supports .txt, .pdf (text-based), .md</div>
-                <input ref={fileRef} type="file" accept=".txt,.md,.pdf" style={{ display: "none" }} onChange={handleFile} />
+                <div style={{ color: "#666", fontSize: 13, marginBottom: 24 }}>Supports .txt and .md (PDF and Word are on the roadmap)</div>
+                <input ref={fileRef} type="file" accept=".txt,.md" style={{ display: "none" }} onChange={handleFile} />
                 <button className="btn-primary" onClick={() => fileRef.current.click()} disabled={loadingProfile}>
                   {loadingProfile ? <><Spinner /> Parsing…</> : "Upload Resume"}
                 </button>
                 <div style={{ margin: "24px 0", color: "#333", fontSize: 13 }}>— or paste your resume text below —</div>
                 <textarea className="input-field" rows={8} placeholder="Paste resume text here…" value={resumeText} onChange={e => setResumeText(e.target.value)} style={{ resize: "vertical" }} />
-                {resumeText && <button className="btn-primary" style={{ marginTop: 16 }} onClick={() => { setProfile({ name: "Your Profile", title: "Professional", skills: [], experience: [], education: [], summary: "Resume text provided." }); setLoadingProfile(false); }}>Use This Text</button>}
+                {resumeText && <button className="btn-primary" style={{ marginTop: 16 }} onClick={() => { setProfile({ ...EMPTY_PROFILE, summary: "Resume text provided." }); setLoadingProfile(false); }}>Use This Text</button>}
               </div>
             ) : (
               <div style={{ display: "grid", gap: 16 }}>
@@ -449,22 +410,23 @@ JOB POSTING: ${jobInput.slice(0, 3000)}`
 
             {/* Applications list */}
             <div className="card" style={{ padding: 0, overflow: "hidden" }}>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 100px 80px 120px", gap: 0, padding: "12px 20px", borderBottom: "1px solid #ffffff08", fontSize: 11, color: "#444", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase" }}>
-                <div>Company</div><div>Role</div><div>Date</div><div>Match</div><div>Status</div>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 100px 80px 120px 32px", gap: 0, padding: "12px 20px", borderBottom: "1px solid #ffffff08", fontSize: 11, color: "#444", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase" }}>
+                <div>Company</div><div>Role</div><div>Date</div><div>Match</div><div>Status</div><div />
               </div>
               {applications.map((a, i) => (
-                <div key={a.id} style={{ display: "grid", gridTemplateColumns: "1fr 1fr 100px 80px 120px", gap: 0, padding: "14px 20px", borderBottom: i < applications.length - 1 ? "1px solid #ffffff06" : "none", alignItems: "center" }}>
+                <div key={a.id} style={{ display: "grid", gridTemplateColumns: "1fr 1fr 100px 80px 120px 32px", gap: 0, padding: "14px 20px", borderBottom: i < applications.length - 1 ? "1px solid #ffffff06" : "none", alignItems: "center" }}>
                   <div style={{ fontWeight: 600, fontSize: 14 }}>{a.company}</div>
                   <div style={{ color: "#aaa", fontSize: 13 }}>{a.role}</div>
                   <div style={{ color: "#555", fontSize: 12 }}>{a.date}</div>
                   <div>
-                    <span style={{ color: a.score >= 75 ? "#10b981" : a.score >= 50 ? "#f59e0b" : "#ef4444", fontWeight: 700, fontSize: 14 }}>{a.score}%</span>
+                    <span style={{ color: scoreColor(a.score), fontWeight: 700, fontSize: 14 }}>{a.score}%</span>
                   </div>
                   <div>
                     <select value={a.status} onChange={e => updateStatus(a.id, e.target.value)} style={{ color: STATUS_COLORS[a.status] || "#aaa" }}>
                       {Object.keys(STATUS_COLORS).map(s => <option key={s} value={s}>{s}</option>)}
                     </select>
                   </div>
+                  <button aria-label={`Remove ${a.company}`} title="Remove" onClick={() => deleteApplication(a.id)} style={{ background: "none", border: "none", color: "#555", cursor: "pointer", fontSize: 16 }}>×</button>
                 </div>
               ))}
               {applications.length === 0 && (
