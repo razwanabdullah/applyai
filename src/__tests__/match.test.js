@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { clampScore, scoreColor, normalizeMatch, normalizeProfile } from "../lib/match.js";
+import { clampScore, scoreColor, normalizeMatch, normalizeProfile, uniqueSkills } from "../lib/match.js";
 
 describe("clampScore", () => {
   it.each([[87, 87], ["72", 72], [64.6, 65], [140, 100], [-5, 0], ["n/a", 0], [undefined, 0]])("%s -> %s", (input, out) => {
@@ -40,7 +40,22 @@ describe("normalizeProfile", () => {
     expect(p.experience).toEqual([]);
     expect(p.education).toEqual([]);
   });
+  it("treats skills that differ only in case or spacing as one", () => {
+    expect(normalizeProfile({ skills: ["SQL", "sql", "Machine  Learning", "machine learning", "Python"] }).skills)
+      .toEqual(["SQL", "Machine  Learning", "Python"]);
+  });
+  it("replaces a non-text title or summary with the defaults", () => {
+    const p = normalizeProfile({ title: { role: "PM" }, summary: 42 });
+    expect(p.title).toBe("Professional");
+    expect(p.summary).toBe("");
+  });
   it("defaults the name", () => {
     expect(normalizeProfile({}).name).toBe("Your Profile");
+  });
+});
+
+describe("uniqueSkills", () => {
+  it("keeps the first spelling and the original order", () => {
+    expect(uniqueSkills(["React", "Node", "react", "NODE", "Go"])).toEqual(["React", "Node", "Go"]);
   });
 });

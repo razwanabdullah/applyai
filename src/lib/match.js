@@ -30,6 +30,19 @@ export function normalizeMatch(raw) {
   };
 }
 
+/** Drop repeats that differ only in case or spacing ("SQL", "sql "), keeping the first spelling. */
+export function uniqueSkills(skills) {
+  const seen = new Set();
+  return skills.filter(s => {
+    const key = s.toLowerCase().replace(/\s+/g, " ");
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+const asText = (v, fallback) => (typeof v === "string" && v.trim()) || fallback;
+
 export const EMPTY_PROFILE = { name: "Your Profile", title: "Professional", skills: [], experience: [], education: [], summary: "" };
 
 /** Normalise a parsed resume so missing lists don't break rendering. */
@@ -38,8 +51,10 @@ export function normalizeProfile(raw) {
   return {
     ...EMPTY_PROFILE,
     ...raw,
-    name: (typeof raw.name === "string" && raw.name.trim()) || EMPTY_PROFILE.name,
-    skills: [...new Set(asStrings(raw.skills, 40))],
+    name: asText(raw.name, EMPTY_PROFILE.name),
+    title: asText(raw.title, EMPTY_PROFILE.title),
+    summary: asText(raw.summary, EMPTY_PROFILE.summary),
+    skills: uniqueSkills(asStrings(raw.skills, 40)),
     experience: Array.isArray(raw.experience) ? raw.experience.filter(e => e && typeof e === "object") : [],
     education: Array.isArray(raw.education) ? raw.education.filter(e => e && typeof e === "object") : [],
   };
