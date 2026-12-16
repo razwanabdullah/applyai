@@ -140,7 +140,7 @@ JOB POSTING: ${jobInput.slice(0, 3000)}`
     let letter = "";
     try {
     letter = await askClaude(
-      "You are an expert career coach who writes compelling, specific, non-generic cover letters. Write in first person. Be concise (3 paragraphs). Reference specific details from both the resume and job posting.",
+      "You are an expert career coach who writes compelling, specific, non-generic cover letters. Write in first person. Be concise (3 paragraphs). Reference specific details from both the resume and job posting. Use only experience, skills and achievements that appear in the resume; never invent experience the candidate does not have.",
       `Write a tailored cover letter for:\nCANDIDATE: ${profileStr}\nJOB: ${jobInput.slice(0, 2000)}`
     );
     } catch (err) { letter = "Could not generate the cover letter: " + err.message; }
