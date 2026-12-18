@@ -83,6 +83,10 @@ npm test
 - PDF and Word resume parsing
 - Interview question prep for each saved role
 
+## Licence
+
+MIT. See [LICENSE](LICENSE).
+
 ## Author
 
 **Razwan Abdullah**, Project Manager in digital banking at Prime Bank PLC.
