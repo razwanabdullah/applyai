@@ -18,14 +18,16 @@ An AI-powered job application assistant built with React and the Claude API. Upl
 
 ## Tech stack
 
-React 18 · Vite 5 · Anthropic Claude API (Messages API, called from the browser) · Vitest + Testing Library
+React 18 · Vite 5 · Anthropic Claude API (Messages API, called through a small server function) · Vitest + Testing Library
 
 ## How it works
 
 ```
+api/
+  claude.js        Server function: checks the request, adds the API key, calls Claude
 src/
   App.jsx          UI: four tabs (Profile, Find & Match, Apply, Tracker)
-  lib/claude.js    Messages API request, error handling, tolerant JSON parsing
+  lib/claude.js    Calls /api/claude, error handling, tolerant JSON parsing
   lib/match.js     Normalises model output (score 0-100, max 3 strengths/gaps, defaults)
   lib/tracker.js   Pure tracker logic + localStorage persistence
 ```
@@ -51,8 +53,8 @@ AI output in ApplyAI is checked by a person, not trusted blindly:
 npm test
 ```
 
-34 tests run on every push with GitHub Actions, followed by a production build:
-- **Unit:** the API request, error messages, JSON parsing edge cases, score clamping and
+41 tests run on every push with GitHub Actions, followed by a production build:
+- **Unit:** the server function (input checks, missing key, network failure), the API request, error messages, JSON parsing edge cases, score clamping and
   normalisation, tracker state and storage (including corrupt and unavailable storage).
 - **UI flow (jsdom):** paste a job, get a match, save it, reload and find it still in the tracker,
   then remove it. Also checks the error message when the API call fails. Claude is mocked, so no
@@ -67,16 +69,22 @@ npm test
    cd applyai
    npm install
    ```
-3. Add your Anthropic API key. Either:
-   - copy `.env.example` to `.env` and set `VITE_ANTHROPIC_API_KEY`, or
-   - skip this step and the app will ask for the key the first time and keep it in your browser only.
+3. Add your Anthropic API key: copy `.env.example` to `.env` and set `ANTHROPIC_API_KEY`.
 4. Start the app:
    ```
    npm run dev
    ```
    Then open http://localhost:5173.
 
-> **Security note:** this is a local, single-user tool. The key is used directly from the browser, so don't deploy a build with your key baked into it. `.env` is in `.gitignore` and is never committed.
+> **Security note:** the API key never reaches the browser. The page sends only the prompt to
+> `/api/claude`, and the server function in `api/claude.js` adds the key. Locally the Vite dev server
+> runs that function; on Vercel it runs as a serverless function. `.env` is in `.gitignore`.
+
+## Deploy
+
+On [Vercel](https://vercel.com), import the repo, then add `ANTHROPIC_API_KEY` under
+Settings → Environment Variables and redeploy. The endpoint has no login or rate limit yet, so anyone
+with the link can use your credits: set a spending limit in the Anthropic Console before sharing it.
 
 ## Roadmap
 

@@ -10,7 +10,6 @@ const reply = obj => ({ ok: true, status: 200, json: async () => ({ content: [{ 
 
 beforeEach(() => {
   localStorage.clear();
-  localStorage.setItem("applyai_api_key", "sk-test");
 });
 afterEach(() => {
   cleanup();
@@ -41,7 +40,7 @@ describe("ApplyAI", () => {
     expect(screen.getByText("84%")).toBeTruthy();
     expect(screen.getByText("Strong fit for the role.")).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledOnce();
-    expect(fetchMock.mock.calls[0][1].headers["x-api-key"]).toBe("sk-test");
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/claude");
 
     await user.click(screen.getByRole("button", { name: "Save to Tracker" }));
     expect(screen.getByText("Acme Bank")).toBeTruthy();

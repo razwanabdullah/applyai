@@ -13,23 +13,10 @@ const STATUS_COLORS = {
   "Rejected": "#ef4444",
 };
 
-// ─── Anthropic API helper ────────────────────────────────────────────────────
-// The key comes from a local .env file (never committed) or is entered in the app
-// and kept in this browser only.
-function getApiKey() {
-  const fromEnv = import.meta.env.VITE_ANTHROPIC_API_KEY;
-  if (fromEnv) return fromEnv;
-  let key = "";
-  try { key = localStorage.getItem("applyai_api_key") || ""; } catch {}
-  if (!key) {
-    key = (window.prompt("Enter your Anthropic API key (stored only in this browser):") || "").trim();
-    if (key) { try { localStorage.setItem("applyai_api_key", key); } catch {} }
-  }
-  return key;
-}
-
-const askClaude = (system, user) => callClaude(getApiKey(), system, user);
-const askClaudeJSON = (system, user) => callClaudeJSON(getApiKey(), system, user);
+// ─── Claude helper ───────────────────────────────────────────────────────────
+// Calls go through /api/claude, which holds the API key on the server.
+// Remove a key that older versions kept in this browser.
+try { localStorage.removeItem("applyai_api_key"); } catch {}
 
 // ─── Components ───────────────────────────────────────────────────────────────
 function Spinner() {
@@ -93,7 +80,7 @@ export default function JobApp() {
         r.readAsText(file);
       });
       setResumeText(text);
-      const parsed = normalizeProfile(await askClaudeJSON(
+      const parsed = normalizeProfile(await callClaudeJSON(
         "You are a resume parser. Extract structured information from the resume text.",
         `Parse this resume and return JSON with keys: name, title, email, skills (array), experience (array of {company, role, years}), education (array of {institution, degree}), summary (2 sentences max).\n\nRESUME:\n${text.slice(0, 4000)}`
       ));
@@ -113,7 +100,7 @@ export default function JobApp() {
     const profileStr = profile ? JSON.stringify(profile) : resumeText.slice(0, 2000);
     let result = null;
     try {
-    result = normalizeMatch(await askClaudeJSON(
+    result = normalizeMatch(await callClaudeJSON(
       "You are a job match analyst. Be precise and data-driven.",
       `Given this candidate profile and job posting, return JSON with:
 - score (0-100 integer)
@@ -139,7 +126,7 @@ JOB POSTING: ${jobInput.slice(0, 3000)}`
     const profileStr = profile ? JSON.stringify(profile) : resumeText.slice(0, 2000);
     let letter = "";
     try {
-    letter = await askClaude(
+    letter = await callClaude(
       "You are an expert career coach who writes compelling, specific, non-generic cover letters. Write in first person. Be concise (3 paragraphs). Reference specific details from both the resume and job posting. Use only experience, skills and achievements that appear in the resume; never invent experience the candidate does not have.",
       `Write a tailored cover letter for:\nCANDIDATE: ${profileStr}\nJOB: ${jobInput.slice(0, 2000)}`
     );
