@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { callClaude, callClaudeJSON } from "./lib/claude.js";
 import { normalizeMatch, normalizeProfile, scoreColor, EMPTY_PROFILE } from "./lib/match.js";
+import { DEMO, SAMPLE_RESUME, SAMPLE_JOB } from "./lib/demo.js";
 import { createApplication, updateStatus as setStatus, removeApplication, computeStats, loadApplications, saveApplications } from "./lib/tracker.js";
 
 const TABS = ["Profile", "Find & Match", "Apply", "Tracker"];
@@ -57,7 +58,7 @@ export default function JobApp() {
   const [profile, setProfile] = useState(null);
   const [resumeText, setResumeText] = useState("");
   const [loadingProfile, setLoadingProfile] = useState(false);
-  const [jobInput, setJobInput] = useState("");
+  const [jobInput, setJobInput] = useState(DEMO ? SAMPLE_JOB : "");
   const [matchResult, setMatchResult] = useState(null);
   const [loadingMatch, setLoadingMatch] = useState(false);
   const [coverLetter, setCoverLetter] = useState("");
@@ -68,18 +69,10 @@ export default function JobApp() {
   const fileRef = useRef();
 
   // ── Resume parse ──
-  const handleFile = async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
+  const parseResume = async (text) => {
     setLoadingProfile(true);
+    setResumeText(text);
     try {
-      const text = await new Promise((res, rej) => {
-        const r = new FileReader();
-        r.onload = () => res(r.result);
-        r.onerror = rej;
-        r.readAsText(file);
-      });
-      setResumeText(text);
       const parsed = normalizeProfile(await callClaudeJSON(
         "You are a resume parser. Extract structured information from the resume text.",
         `Parse this resume and return JSON with keys: name, title, email, skills (array), experience (array of {company, role, years}), education (array of {institution, degree}), summary (2 sentences max).\n\nRESUME:\n${text.slice(0, 4000)}`
@@ -89,6 +82,16 @@ export default function JobApp() {
       setProfile({ ...EMPTY_PROFILE, summary: "Could not parse resume — try pasting text below." });
     }
     setLoadingProfile(false);
+  };
+
+  const handleFile = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      parseResume(await file.text());
+    } catch {
+      setProfile({ ...EMPTY_PROFILE, summary: "Could not read that file — try pasting text below." });
+    }
   };
 
   // ── Match job ──
@@ -199,6 +202,11 @@ JOB POSTING: ${jobInput.slice(0, 3000)}`
       </div>
 
       <div style={{ maxWidth: 960, margin: "0 auto", padding: "32px 32px" }}>
+        {DEMO && (
+          <div role="note" style={{ background: "#6366f115", border: "1px solid #6366f144", borderRadius: 12, padding: "12px 16px", marginBottom: 24, fontSize: 13, color: "#c7c8ff" }}>
+            <b>Demo.</b> This version makes no AI calls. It uses a sample CV and a sample job, and shows sample results made for them. Run it locally with your own key for real results: <a href="https://github.com/razwanabdullah/applyai#run-it-locally" style={{ color: "#a5b4fc" }}>see the README</a>.
+          </div>
+        )}
 
         {/* ── TAB 0: Profile ── */}
         {tab === 0 && (
@@ -207,6 +215,16 @@ JOB POSTING: ${jobInput.slice(0, 3000)}`
             <p style={{ color: "#666", marginBottom: 28, fontSize: 14 }}>Upload your resume to get started. We'll extract your skills and experience automatically.</p>
 
             {!profile ? (
+              DEMO ? (
+              <div className="card" style={{ textAlign: "center", padding: 48 }}>
+                <div style={{ fontSize: 48, marginBottom: 16 }}>📄</div>
+                <div style={{ fontWeight: 600, fontSize: 18, marginBottom: 8 }}>Try it with a sample CV</div>
+                <div style={{ color: "#666", fontSize: 13, marginBottom: 24 }}>Nadia Karim, a fictional product analyst in Dhaka</div>
+                <button className="btn-primary" onClick={() => parseResume(SAMPLE_RESUME)} disabled={loadingProfile}>
+                  {loadingProfile ? <><Spinner /> Parsing…</> : "Use Sample CV"}
+                </button>
+              </div>
+            ) : (
               <div className="card" style={{ textAlign: "center", padding: 48 }}>
                 <div style={{ fontSize: 48, marginBottom: 16 }}>📄</div>
                 <div style={{ fontWeight: 600, fontSize: 18, marginBottom: 8 }}>Drop your resume</div>
@@ -219,6 +237,7 @@ JOB POSTING: ${jobInput.slice(0, 3000)}`
                 <textarea className="input-field" rows={8} placeholder="Paste resume text here…" value={resumeText} onChange={e => setResumeText(e.target.value)} style={{ resize: "vertical" }} />
                 {resumeText && <button className="btn-primary" style={{ marginTop: 16 }} onClick={() => { setProfile({ ...EMPTY_PROFILE, summary: "Resume text provided." }); setLoadingProfile(false); }}>Use This Text</button>}
               </div>
+            )
             ) : (
               <div style={{ display: "grid", gap: 16 }}>
                 <div className="card" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>

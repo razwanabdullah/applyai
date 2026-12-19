@@ -2,7 +2,9 @@
 // unit tested without a browser or a network.
 
 // The browser never sees the API key: it calls our own /api/claude endpoint
-// (api/claude.js), which adds the key on the server.
+// (api/claude.js), which adds the key on the server. The demo build makes no calls.
+import { DEMO, demoReply } from "./demo.js";
+
 export const API_URL = "/api/claude";
 export const JSON_ONLY = "\n\nRespond ONLY with valid JSON. No markdown, no backticks, no extra text.";
 
@@ -27,6 +29,7 @@ export function parseModelJSON(text) {
 
 /** Call Claude once and return its text. `fetchImpl` is injectable for tests. */
 export async function callClaude(systemPrompt, userMessage, fetchImpl = fetch) {
+  if (DEMO) return new Promise(res => setTimeout(() => res(demoReply(systemPrompt)), 700));
   const response = await fetchImpl(API_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

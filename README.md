@@ -4,6 +4,8 @@
 ![React 18](https://img.shields.io/badge/React-18-61dafb)
 ![Vitest](https://img.shields.io/badge/tested%20with-Vitest-6e9f18)
 
+**[Live demo ↗](https://razwanabdullah.github.io/applyai/)**: runs with a sample CV and job and sample results, so it needs no API key and makes no AI calls.
+
 An AI-powered job application assistant built with React and the Claude API. Upload your resume, paste a job posting, and ApplyAI scores the match, highlights your strengths and gaps, writes a tailored cover letter, and tracks every application in one place.
 
 ![Job match result](docs/match.png)
@@ -53,7 +55,7 @@ AI output in ApplyAI is checked by a person, not trusted blindly:
 npm test
 ```
 
-41 tests run on every push with GitHub Actions, followed by a production build:
+43 tests run on every push with GitHub Actions, followed by a production build:
 - **Unit:** the server function (input checks, missing key, network failure), the API request, error messages, JSON parsing edge cases, score clamping and
   normalisation, tracker state and storage (including corrupt and unavailable storage).
 - **UI flow (jsdom):** paste a job, get a match, save it, reload and find it still in the tracker,
