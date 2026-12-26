@@ -44,7 +44,7 @@ instead of crashing the app.
 
 AI output in ApplyAI is checked by a person, not trusted blindly:
 
-- **Cover letters reviewed by hand.** I read the AI-written cover letters to catch mistakes and made-up facts before they were used.
+- **Cover letters reviewed manually.** I read the AI-written cover letters to catch mistakes and made-up facts before they were used.
 - **Match scores checked against human judgment.** I compared the AI's match scores with my own assessment of each role.
 - **No invented experience.** The AI is instructed to use only experience and skills that appear in the resume, and never to invent any.
 - **Fixes from real users.** ApplyAI was used by 153 people, Prime Bank interns and junior friends, and I fixed the problems they reported.
